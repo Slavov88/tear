@@ -910,16 +910,13 @@ impl<L: HostLink> LinkHost<L> {
         Ok(opened)
     }
 
-    fn choices(&mut self, now_ns: u64, calls: &[OpenCall]) -> Result<ChoicesReply, HostError> {
+    fn choices(&mut self, now_ns: u64, calls: Vec<OpenCall>) -> Result<ChoicesReply, HostError> {
         self.now_ns = self.now_ns.max(now_ns);
         self.link.sync_clock(self.now_ns);
         self.sched.set(None);
         self.db_sched.set(None);
         let id = self.alloc_id();
-        let req = Request::Choices {
-            now_ns,
-            calls: calls.to_vec(),
-        };
+        let req = Request::Choices { now_ns, calls };
         let reply = self.exchange(id, &req, self.call_timeout, Some(CALL_TIMEOUT_ENV))?;
         match &reply.outcome {
             ReplyOutcome::Result(raw) => {
@@ -1175,7 +1172,7 @@ impl<L: HostLink> LinkHost<L> {
         })
     }
 
-    fn reply(&mut self, now_ns: u64, calls: &[OpenCall]) -> Result<Idle, HostError> {
+    fn reply(&mut self, now_ns: u64, calls: Vec<OpenCall>) -> Result<Idle, HostError> {
         self.now_ns = self.now_ns.max(now_ns);
         self.link.sync_clock(self.now_ns);
         self.sched.set(None);
@@ -1184,7 +1181,7 @@ impl<L: HostLink> LinkHost<L> {
         let req = Request::Reply {
             node: HOST_NODE.to_owned(),
             now_ns,
-            calls: calls.to_vec(),
+            calls,
         };
         let reply = self.exchange(id, &req, self.call_timeout, Some(CALL_TIMEOUT_ENV))?;
         match &reply.outcome {
@@ -1212,16 +1209,13 @@ impl<L: HostLink> LinkHost<L> {
         }
     }
 
-    fn check(&mut self, now_ns: u64, calls: &[OpenCall]) -> Result<Checked, HostError> {
+    fn check(&mut self, now_ns: u64, calls: Vec<OpenCall>) -> Result<Checked, HostError> {
         self.now_ns = self.now_ns.max(now_ns);
         self.link.sync_clock(self.now_ns);
         self.sched.set(None);
         self.db_sched.set(None);
         let id = self.alloc_id();
-        let req = Request::Check {
-            now_ns,
-            calls: calls.to_vec(),
-        };
+        let req = Request::Check { now_ns, calls };
         let reply = self.exchange(id, &req, self.call_timeout, Some(CALL_TIMEOUT_ENV))?;
         match &reply.outcome {
             ReplyOutcome::Plain => Ok(Checked {
@@ -1295,7 +1289,7 @@ impl<L: HostLink> HostAdapter for LinkHost<L> {
                 bug,
                 services,
             } => Reply::Opened(self.open(&test, seed, bug.as_deref(), &services)),
-            Need::Choices { now_ns, calls } => Reply::Choices(self.choices(now_ns, &calls)),
+            Need::Choices { now_ns, calls } => Reply::Choices(self.choices(now_ns, calls)),
             Need::Act { action, schedules } => Reply::Acted(self.act(&action, schedules)),
             Need::Round { actions, schedules } => Reply::Rounded(self.round(&actions, schedules)),
             Need::ServiceReply {
@@ -1330,8 +1324,8 @@ impl<L: HostLink> HostAdapter for LinkHost<L> {
             })),
             Need::Turn { schedules } => Reply::Turned(self.turn(schedules)),
             Need::Settle => Reply::Settled(self.settle()),
-            Need::Reply { now_ns, calls } => Reply::Replied(self.reply(now_ns, &calls)),
-            Need::Check { now_ns, calls } => Reply::Checked(self.check(now_ns, &calls)),
+            Need::Reply { now_ns, calls } => Reply::Replied(self.reply(now_ns, calls)),
+            Need::Check { now_ns, calls } => Reply::Checked(self.check(now_ns, calls)),
             Need::Close => Reply::Done(self.close()),
         }
     }

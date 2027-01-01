@@ -431,13 +431,9 @@ impl Port {
     pub(crate) async fn choices(
         &mut self,
         now_ns: u64,
-        calls: &[OpenCall],
+        calls: Vec<OpenCall>,
     ) -> Result<ChoicesReply, HostError> {
-        let need = Need::Choices {
-            now_ns,
-            calls: calls.to_vec(),
-        };
-        match self.ask(need).await {
+        match self.ask(Need::Choices { now_ns, calls }).await {
             Reply::Choices(r) => r,
             _ => unexpected("Choices"),
         }
@@ -529,13 +525,9 @@ impl Port {
     pub(crate) async fn reply(
         &mut self,
         now_ns: u64,
-        calls: &[OpenCall],
+        calls: Vec<OpenCall>,
     ) -> Result<Idle, HostError> {
-        let need = Need::Reply {
-            now_ns,
-            calls: calls.to_vec(),
-        };
-        match self.ask(need).await {
+        match self.ask(Need::Reply { now_ns, calls }).await {
             Reply::Replied(r) => r,
             _ => unexpected("Reply"),
         }

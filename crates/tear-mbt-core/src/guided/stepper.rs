@@ -454,7 +454,7 @@ async fn run_stepper(mut port: Port, ctrl: CtrlExchange, cfg: &GuidedConfig<'_>,
                         snapshot = idle.snapshot.clone();
                     }
                     state = idle.state.clone().or(state).or(session.state.clone());
-                    session.calls.clone_from(&idle.calls);
+                    session.calls = idle.calls;
                 }
                 Err(mut e) => {
                     state = e.state.clone().or(state);
@@ -465,12 +465,12 @@ async fn run_stepper(mut port: Port, ctrl: CtrlExchange, cfg: &GuidedConfig<'_>,
             }
         }
         if failure.is_none() && !masking.masked_clean {
-            match port.reply(session.now_ns, &session.calls).await {
+            match port.reply(session.now_ns, session.take_calls()).await {
                 Ok(replied) => {
                     session.note_log(&mut step_frame, replied.log);
                     events.extend(replied.events);
                     state = replied.state.clone().or(state);
-                    session.calls.clone_from(&replied.calls);
+                    session.calls = replied.calls;
                 }
                 Err(mut e) => {
                     state = e.state.clone().or(state);
@@ -617,7 +617,7 @@ async fn next_choices(
     port: &mut Port,
     session: &mut Session,
 ) -> Result<Vec<ChoiceWire>, HostError> {
-    match port.choices(session.now_ns, &session.calls).await {
+    match port.choices(session.now_ns, session.take_calls()).await {
         Ok(reply) => {
             session.state = reply.state.or(session.state.clone());
             Ok(reply.choices)

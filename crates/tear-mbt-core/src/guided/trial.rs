@@ -327,6 +327,12 @@ impl Session {
         Ok(session)
     }
 
+    /// Reply consumes the settled calls. Check borrows the refreshed list and choices
+    /// consumes it before the next step can settle again.
+    pub fn take_calls(&mut self) -> Vec<OpenCall> {
+        std::mem::take(&mut self.calls)
+    }
+
     /// Starts a step: forgets the decisions the last step made.
     pub fn begin_step(&mut self) {
         self.step_logs.clear();
@@ -369,9 +375,6 @@ impl Session {
     fn note_idle(&mut self, idle: &Idle, frame: Option<&mut StepFrame>) {
         if let Some(now) = idle.now_ns {
             self.now_ns = self.now_ns.max(now);
-        }
-        if !idle.calls.is_empty() || idle.snapshot.is_some() {
-            self.calls.clone_from(&idle.calls);
         }
         if let Some(state) = &idle.state {
             self.state = Some(state.clone());
@@ -645,7 +648,7 @@ pub(crate) async fn run_single_trial(
 
     for recorded in frames_to_run {
         let index = steps.len();
-        let choices_result = port.choices(session.now_ns, &session.calls).await;
+        let choices_result = port.choices(session.now_ns, session.take_calls()).await;
         let choices = match choices_result {
             Ok(reply) => {
                 session.state = reply.state.or(session.state.clone());
@@ -899,16 +902,15 @@ pub(crate) async fn run_single_trial(
             snapshot = settled.snapshot.clone();
         }
         state = settled.state.clone().or(state).or(session.state.clone());
-        session.calls.clone_from(&settled.calls);
         let mut step_failures = Vec::new();
         let mut step_failure_kind: Option<GuidedFailureKind> = None;
         let mut check_labels: Vec<Label> = Vec::new();
-        match port.reply(session.now_ns, &session.calls).await {
+        match port.reply(session.now_ns, settled.calls).await {
             Ok(replied) => {
                 session.note_log(&mut frame, replied.log);
                 events.extend(replied.events);
                 state = replied.state.clone().or(state);
-                session.calls.clone_from(&replied.calls);
+                session.calls = replied.calls;
             }
             Err(mut e) => {
                 state = e.state.clone().or(state);
@@ -1036,7 +1038,7 @@ pub(crate) async fn run_single_trial(
         && steps.len() == frames_to_run_len
     {
         let index = steps.len();
-        match port.choices(session.now_ns, &session.calls).await {
+        match port.choices(session.now_ns, session.take_calls()).await {
             Ok(reply) => {
                 session.state = reply.state.or(session.state.clone());
                 if let Err(message) = drawable_choices(&reply.choices) {
